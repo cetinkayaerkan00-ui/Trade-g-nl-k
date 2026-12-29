@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="tr" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kripto Trade Terminali & Günlüğü</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono (Sayılar için) -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        terminal: {
+                            bg: '#0b0e11',
+                            card: '#181a20',
+                            border: '#2b3139',
+                            hover: '#202630',
+                            accent: '#fcd535', // Binance sarısı
+                            up: '#0ecb81',     // Kâr yeşili
+                            down: '#f6465d',   // Zarar kırmızısı
+                            muted: '#848e9c'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #0b0e11;
+            color: #eaecef;
+        }
+        /* Özel Kaydırma Çubuğu */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0b0e11;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #2b3139;
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #474d57;
+        }
+        .tab-active {
+            border-bottom: 2px solid #fcd535;
+            color: #fcd535;
+        }
+        .glass-card {
+            background: #181a20;
+            border: 1px solid #2b3139;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans antialiased">
+
+    <!-- Bildirim (Toast) Alanı -->
+    <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2"></div>
+
+    <!-- Üst Header -->
+    <header class="border-b border-terminal-border bg-terminal-card/90 backdrop-blur-md sticky top-0 z-40">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-lg bg-terminal-accent/10 border border-terminal-accent/30 flex items-center justify-center text-terminal-accent">
+                    <i data-lucide="candlestick-chart" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h1 class="font-bold text-lg leading-tight tracking-tight">ProTrade<span class="text-terminal-accent">TR</span></h1>
+                    <p class="text-[11px] text-terminal-muted">İlk 30 Koin & İşlem Günlüğü</p>
+                </div>
+            </div>
+            
+            <div class="flex items-center gap-3">
+                <div id="api-status-badge" class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-terminal-up/10 text-terminal-up border border-terminal-up/20">
+                    <span class="w-1.5 h-1.5 rounded-full bg-terminal-up animate-pulse"></span>
+                    <span>Canlı Veri</span>
+                </div>
+                <button onclick="fetchMarketData(true)" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-terminal-border hover:bg-terminal-hover text-xs font-medium transition-colors border border-transparent hover:border-gray-600">
+                    <i data-lucide="refresh-cw" id="refresh-icon" class="w-3.5 h-3.5"></i>
+                    <span class="hidden sm:inline">Yenile</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Ana İçerik -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+        <!-- 1. Üst Özet Kartları -->
+        <section class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <!-- Toplam İşlem Sayısı -->
+            <div class="glass-card rounded-xl p-5 flex items-center justify-between transition-all hover:border-gray-600">
+                <div>
+                    <p class="text-xs font-medium text-terminal-muted uppercase tracking-wider mb-1">Toplam İşlem</p>
+                    <h2 id="stat-total-trades" class="text-2xl sm:text-3xl font-bold font-mono">0</h2>
+                    <p class="text-xs text-terminal-muted mt-1"><span id="stat-win-loss-count">0 Kâr / 0 Zarar</span></p>
+                </div>
+                <div class="w-12 h-12 rounded-xl bg-blue-500/10 text-blue-400 flex items-center justify-center border border-blue-500/20">
+                    <i data-lucide="layers" class="w-6 h-6"></i>
+                </div>
+            </div>
+
+            <!-- Kazanma Oranı (Win Rate) -->
+            <div class="glass-card rounded-xl p-5 flex items-center justify-between transition-all hover:border-gray-600">
+                <div>
+                    <p class="text-xs font-medium text-terminal-muted uppercase tracking-wider mb-1">Kazanma Oranı (Win Rate)</p>
+                    <h2 id="stat-win-rate" class="text-2xl sm:text-3xl font-bold font-mono text-terminal-accent">0.0%</h2>
+                    <div class="w-36 h-1.5 bg-terminal-border rounded-full mt-2 overflow-hidden">
+                        <div id="win-rate-bar" class="h-full bg-terminal-accent transition-all duration-500" style="width: 0%"></div>
+                    </div>
+                </div>
+                <div class="w-12 h-12 rounded-xl bg-terminal-accent/10 text-terminal-accent flex items-center justify-center border border-terminal-accent/20">
+                    <i data-lucide="target" class="w-6 h-6"></i>
+                </div>
+            </div>
+
+            <!-- Toplam Kâr / Zarar (PnL) -->
+            <div class="glass-card rounded-xl p-5 flex items-center justify-between transition-all hover:border-gray-600">
+                <div>
+                    <p class="text-xs font-medium text-terminal-muted uppercase tracking-wider mb-1">Toplam Net Kâr/Zarar (PnL)</p>
+                    <h2 id="stat-total-pnl" class="text-2xl sm:text-3xl font-bold font-mono">$0.00</h2>
+                    <p id="stat-pnl-sub" class="text-xs text-terminal-muted mt-1">Tüm zamanların özeti</p>
+                </div>
+                <div id="stat-pnl-icon-bg" class="w-12 h-12 rounded-xl bg-terminal-border text-terminal-muted flex items-center justify-center border border-gray-700">
+                    <i data-lucide="wallet" class="w-6 h-6"></i>
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. Sekmeler (Tabs) -->
+        <div class="border-b border-terminal-border flex items-center gap-6 overflow-x-auto">
+            <button onclick="switchTab('market')" id="tab-btn-market" class="tab-active pb-3 text-sm font-semibold flex items-center gap-2 whitespace-nowrap transition-colors">
+                <i data-lucide="trending-up" class="w-4 h-4"></i>
+                Canlı Piyasa (İlk 30)
+            </button>
+            <button onclick="switchTab('journal')" id="tab-btn-journal" class="pb-3 text-sm font-semibold text-terminal-muted hover:text-white flex items-center gap-2 whitespace-nowrap transition-colors">
+                <i data-lucide="book-open" class="w-4 h-4"></i>
+                İşlem Günlüğüm (Journal)
+                <span id="journal-badge" class="ml-1 px-1.5 py-0.5 text-[10px] rounded-full bg-terminal-border text-gray-300">0</span>
+            </button>
+        </div>
+
+        <!-- 3. SEKMELER İÇERİĞİ -->
+
+        <!-- SEKME 1: CANLI PİYASA (İLK 30) -->
+        <section id="tab-market" class="space-y-4">
+            <!-- API Uyarı Kutusu (Fallback durumunda görünür) -->
+            <div id="api-warning" class="hidden rounded-xl bg-amber-500/10 border border-amber-500/30 p-3.5 text-sm text-amber-300 flex items-start gap-3">
+                <i data-lucide="alert-triangle" class="w-5 h-5 shrink-0 mt-0.5"></i>
+                <div>
+                    <p class="font-semibold">Canlı Veri Bağlantısı Kurulamadı (Rate Limit / Ağ Hatası)</p>
+                    <p class="text-xs text-amber-200/80 mt-0.5">CoinGecko ücretsiz API sınırına ulaşılmış olabilir. Şu anda arayüzü test edebilmeniz için örnek (fallback) piyasa verileri gösteriliyor. Biraz sonra "Yenile" butonuna tıklayabilirsiniz.</p>
+                </div>
+            </div>
+
+            <!-- Arama Çubuğu ve Bilgi -->
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="relative w-full sm:w-80">
+                    <i data-lucide="search" class="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-terminal-muted"></i>
+                    <input type="text" id="market-search" oninput="filterMarketTable()" placeholder="Koin ara (ör: BTC, Solana)..." 
+                        class="w-full pl-10 pr-4 py-2 rounded-lg bg-terminal-card border border-terminal-border text-sm text-white placeholder-terminal-muted focus:outline-none focus:border-terminal-accent transition-colors">
+                </div>
+                <p id="last-updated" class="text-xs text-terminal-muted font-mono">Son güncelleme: Yükleniyor...</p>
+            </div>
+
+            <!-- Piyasa Tablosu -->
+            <div class="glass-card rounded-xl overflow-hidden">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="border-b border-terminal-border text-[11px] uppercase tracking-wider text-terminal-muted bg-terminal-bg/50">
+                                <th class="py-3.5 px-4 font-semibold">#</th>
+                                <th class="py-3.5 px-4 font-semibold">Koin</th>
+                                <th class="py-3.5 px-4 font-semibold text-right">Fiyat ($)</th>
+                                <th class="py-3.5 px-4 font-semibold text-right">24s Değişim</th>
+                                <th class="py-3.5 px-4 font-semibold text-right hidden md:table-cell">24s Hacim</th>
+                                <th class="py-3.5 px-4 font-semibold text-right hidden lg:table-cell">Piyasa Değeri</th>
+                                <th class="py-3.5 px-4 font-semibold text-right">İşlem</th>
+                            </tr>
+                        </thead>
+                        <tbody id="market-table-body" class="divide-y divide-terminal-border/60 text-sm">
+                            <!-- JS ile doldurulacak -->
+                            <tr>
+                                <td colspan="7" class="py-12 text-center text-terminal-muted">
+                                    <i data-lucide="loader-2" class="w-6 h-6 animate-spin mx-auto mb-2 text-terminal-accent"></i>
+                                    İlk 30 koin verisi çekiliyor...
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- SEKME 2: İŞLEM GÜNLÜĞÜM (JOURNAL) -->
+        <section id="tab-journal" class="hidden space-y-6">
+            <!-- Yeni İşlem Ekleme Formu -->
+            <div class="glass-card rounded-xl p-5 sm:p-6">
+                <div class="flex items-center justify-between mb-4">
+                    <h3 class="text-base font-bold flex items-center gap-2">
+                        <i data-lucide="plus-circle" class="w-5 h-5 text-terminal-accent"></i>
+                        Yeni İşlem Kaydet
+                    </h3>
+                    <button type="button" onclick="resetForm()" class="text-xs text-terminal-muted hover:text-white transition-colors">Formu Temizle</button>
+                </div>
+
+                <form id="trade-form" onsubmit="handleAddTrade(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <!-- Coin Seçimi -->
+                    <div>
+                        <label class="block text-xs font-medium text-terminal-muted mb-1.5">Koin (Parite)</label>
+                        <select id="form-coin" required class="w-full px-3 py-2 rounded-lg bg-terminal-bg border border-terminal-border text-sm text-white focus:outline-none focus:border-terminal-accent">
+                            <option value="BTC">BTC / USDT</option>
+                            <option value="ETH">ETH / USDT</option>
+                            <option value="SOL">SOL / USDT</option>
+                        </select>
+                    </div>
+
+                    <!-- Yön (Long / Short) -->
+                    <div>
+                        <label class="block text-xs font-medium text-terminal-muted mb-1.5">İşlem Yönü</label>
+                        <div class="grid grid-cols-2 gap-2">
+                            <label class="cursor-pointer">
+                                <input type="radio" name="direction" value="LONG" checked class="peer sr-only">
+                                <div class="text-center py-2 rounded-lg border border-terminal-border bg-terminal-bg text-xs font-bold text-terminal-muted peer-checked:bg-terminal-up/15 peer-checked:border-terminal-up peer-checked:text-terminal-up transition-all">
+                                    LONG ▲
+                                </div>
+                            </label>
+                            <label class="cursor-pointer">
+                                <input type="radio" name="direction" value="SHORT" class="peer sr-only">
+                                <div class="text-center py-2 rounded-lg border border-terminal-border bg-terminal-bg text-xs font-bold text-terminal-muted peer-checked:bg-terminal-down/15 peer-checked:border-terminal-down peer-checked:text-terminal-down transition-all">
+                                    SHORT ▼
+                                </div>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- Giriş Fiyatı -->
+                    <div>
+                        <label class="block text-xs font-medium text-terminal-muted mb-1.5">Giriş Fiyatı ($)</label>
+                        <input type="number" step="any" min="0" id="form-entry" required placeholder="Örn: 95000" 
+                            class="w-full px-3 py-2 rounded-lg bg-terminal-bg border border-terminal-border text-sm font-mono text-white focus:outline-none focus:border-terminal-accent">
+                    </div>
+
+                    <!-- Çıkış Fiyatı -->
+                    <div>
+                        <label class="block text-xs font-medium text-terminal-muted mb-1.5">Çıkış Fiyatı ($)</label>
+                        <input type="number" step="any" min="0" id="form-exit" required placeholder="Örn: 97500" 
+                            class="w-full px-3 py-2 rounded-lg bg-terminal-bg border border-terminal-border text-sm font-mono text-white focus:outline-none focus:border-terminal-accent">
+                    </div>
+
+                    <!-- Pozisyon Büyüklüğü ($) -->
+                    <div>
+                        <label class="block text-xs font-medium text-terminal-muted mb-1.5">Pozisyon Büyüklüğü ($)</label>
+                        <input type="number" step="any" min="1" id="form-size" required placeholder="Örn: 1000" 
+                            class="w-full px-3 py-2 rounded-lg bg-terminal-bg border border-terminal-border text-sm font-mono text-white focus:outline-none focus:border-terminal-accent">
+                        <span class="text-[10px] text-terminal-muted">Kaldıraç dahil toplam işlem hacmi</span>
+                    </div>
+
+                    <!-- Tarih -->
+                    <div>
+                        <label class="block text-xs font-medium text-terminal-muted mb-1.5">İşlem Tarihi</label>
+                        <input type="date" id="form-date" required 
+                            class="w-full px-3 py-2 rounded-lg bg-terminal-bg border border-terminal-border text-sm text-white focus:outline-none focus:border-terminal-accent">
+                    </div>
+
+                    <!-- Not / Strateji -->
+                    <div class="sm:col-span-2 lg:col-span-2">
+                        <label class="block text-xs font-medium text-terminal-muted mb-1.5">Not / Kullanılan Strateji</label>
+                        <div class="flex gap-2">
+                            <input type="text" id="form-note" placeholder="Örn: Destek kırılımı retest, RSI uyumsuzluğu..." 
+                                class="flex-1 px-3 py-2 rounded-lg bg-terminal-bg border border-terminal-border text-sm text-white focus:outline-none focus:border-terminal-accent">
+                            <button type="submit" class="px-5 py-2 rounded-lg bg-terminal-accent hover:bg-yellow-400 text-black font-bold text-sm transition-colors shrink-0 flex items-center gap-1.5">
+                                <i data-lucide="save" class="w-4 h-4"></i>
+                                Kaydet
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Kayıtlı İşlemler Tablosu -->
+            <div class="glass-card rounded-xl overflow-hidden">
+                <div class="p-4 border-b border-terminal-border flex items-center justify-between">
+                    <h3 class="text-sm font-bold flex items-center gap-2">
+                        <i data-lucide="history" class="w-4 h-4 text-terminal-muted"></i>
+                        Geçmiş İşlemlerim
+                    </h3>
+                    <button onclick="clearAllTrades()" id="btn-clear-all" class="hidden text-xs text-terminal-down hover:underline flex items-center gap-1">
+                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                        Tümünü Temizle
+                    </button>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="border-b border-terminal-border text-[11px] uppercase tracking-wider text-terminal-muted bg-terminal-bg/50">
+                                <th class="py-3 px-4 font-semibold">Tarih</th>
+                                <th class="py-3 px-4 font-semibold">Koin & Yön</th>
+                                <th class="py-3 px-4 font-semibold text-right">Giriş / Çıkış ($)</th>
+                                <th class="py-3 px-4 font-semibold text-right">Pozisyon ($)</th>
+                                <th class="py-3 px-4 font-semibold text-right">PnL ($)</th>
+                                <th class="py-3 px-4 font-semibold text-right">PnL (%)</th>
+                                <th class="py-3 px-4 font-semibold hidden md:table-cell">Not / Strateji</th>
+                                <th class="py-3 px-4 font-semibold text-center">Sil</th>
+                            </tr>
+                        </thead>
+                        <tbody id="journal-table-body" class="divide-y divide-terminal-border/60 text-sm">
+                            <!-- JS ile doldurulacak -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Alt Bilgi -->
+    <footer class="border-t border-terminal-border py-4 mt-8 text-center text-xs text-terminal-muted">
+        <p>ProTradeTR Terminali • Veriler tarayıcınızda (localStorage) güvenle saklanır. Piyasa verileri CoinGecko API kaynaklıdır.</p>
+    </footer>
+
+    <!-- Uygulama JavaScript Mantığı -->
+    <script>
+        // Durum Değişkenleri (State)
+        let marketData = [];
+        let trades = JSON.parse(localStorage.getItem('protradetr_trades')) || [];
+
+        // CoinGecko API Rate Limit veya Hata Durumunda Kullanılacak Fallback Verisi
+        const FALLBACK_COINS = [
+            { id: 'bitcoin', symbol: 'btc', name: 'Bitcoin', current_price: 96420.50, price_change_percentage_24h: 2.34, total_volume: 42500000000, market_cap: 1905000000000, market_cap_rank: 1, image: 'https://assets.coingecko.com/coins/images/1/small/bitcoin.png' },
+            { id: 'ethereum', symbol: 'eth', name: 'Ethereum', current_price: 3412.80, price_change_percentage_24h: -0.85, total_volume: 21400000000, market_cap: 410000000000, market_cap_rank: 2, image: 'https://assets.coingecko.com/coins/images/279/small/ethereum.png' },
+            { id: 'tether', symbol: 'usdt', name: 'Tether', current_price: 1.00, price_change_percentage_24h: 0.01, total_volume: 65000000000, market_cap: 138000000000, market_cap_rank: 3, image: 'https://assets.coingecko.com/coins/images/325/small/Tether.png' },
+            { id: 'solana', symbol: 'sol', name: 'Solana', current_price: 214.60, price_change_percentage_24h: 5.12, total_volume: 6800000000, market_cap: 102000000000, market_cap_rank: 4, image: 'https://assets.coingecko.com/coins/images/4128/small/solana.png' },
+            { id: 'binancecoin', symbol: 'bnb', name: 'BNB', current_price: 685.20, price_change_percentage_24h: 1.15, total_volume: 2100000000, market_cap: 99000000000, market_cap_rank: 5, image: 'https://assets.coingecko.com/coins/images/825/small/bnb-icon2_2x.png' },
+            { id: 'ripple', symbol: 'xrp', name: 'XRP', current_price: 2.42, price_change_percentage_24h: -2.10, total_volume: 7400000000, market_cap: 137000000000, market_cap_rank: 6, image: 'https://assets.coingecko.com/coins/images/44/small/xrp-symbol-white-128.png' },
+            { id: 'cardano', symbol: 'ada', name: 'Cardano', current_price: 0.945, price_change_percentage_24h: 3.45, total_volume: 1400000000, market_cap: 33000000000, market_cap_rank: 7, image: 'https://assets.coingecko.com/coins/images/975/small/cardano.png' },
+            { id: 'dogecoin', symbol: 'doge', name: 'Dogecoin', current_price: 0.342, price_change_percentage_24h: -1.42, total_volume: 3200000000, market_cap: 50000000000, market_cap_rank: 8, image: 'https://assets.coingecko.com/coins/images/5/small/dogecoin.png' },
+            { id: 'avalanche-2', symbol: 'avax', name: 'Avalanche', current_price: 41.80, price_change_percentage_24h: 4.20, total_volume: 980000000, market_cap: 17000000000, market_cap_rank: 9, image: 'https://assets.coingecko.com/coins/images/12559/small/Avalanche_Circle_RedWhite_Trans.png' },
+            { id: 'chainlink', symbol: 'link', name: 'Chainlink', current_price: 23.15, price_change_percentage_24h: 0.95, total_volume: 850000000, market_cap: 14500000000, market_cap_rank: 10, image: 'https://assets.coingecko.com/coins/images/877/small/chainlink-new-logo.png' }
+        ];
+
+        // Sayfa Yüklendiğinde Başlat
+        document.addEventListener('DOMContentLoaded', () => {
+            lucide.createIcons();
+            // Bugünün tarihini formda varsayılan yap
+            document.getElementById('form-date').valueAsDate = new Date();
+            
+            renderJournal();
+            updateStats();
+            fetchMarketData();
+        });
+
+        // Bildirim Göster (Toast)
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const bgClass = type === 'success' ? 'bg-terminal-card border-terminal-up text-terminal-up' : 'bg-terminal-card border-terminal-down text-terminal-down';
+            const icon = type === 'success' ? 'check-circle' : 'alert-circle';
+            
+            toast.className = `flex items-center gap-2.5 px-4 py-3 rounded-xl border shadow-xl text-sm font-medium transition-all duration-300 ${bgClass}`;
+            toast.innerHTML = `<i data-lucide="${icon}" class="w-4 h-4"></i><span class="text-white">${message}</span>`;
+            
+            container.appendChild(toast);
+            lucide.createIcons();
+            
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(10px)';
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        // Sekme Değiştirme
+        function switchTab(tabName) {
+            const marketSection = document.getElementById('tab-market');
+            const journalSection = document.getElementById('tab-journal');
+            const btnMarket = document.getElementById('tab-btn-market');
+            const btnJournal = document.getElementById('tab-btn-journal');
+
+            if (tabName === 'market') {
+                marketSection.classList.remove('hidden');
+                journalSection.classList.add('hidden');
+                btnMarket.classList.add('tab-active');
+                btnMarket.classList.remove('text-terminal-muted');
+                btnJournal.classList.remove('tab-active');
+                btnJournal.classList.add('text-terminal-muted');
+            } else {
+                marketSection.classList.add('hidden');
+                journalSection.classList.remove('hidden');
+                btnJournal.classList.add('tab-active');
+                btnJournal.classList.remove('text-terminal-muted');
+                btnMarket.classList.remove('tab-active');
+                btnMarket.classList.add('text-terminal-muted');
+            }
+        }
+
+        // Para Formatlayıcı
+        function formatUSD(value) {
+            if (value === null || value === undefined || isNaN(value)) return '$0.00';
+            if (value < 0.01) return '$' + value.toFixed(6);
+            if (value < 1) return '$' + value.toFixed(4);
+            return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
+        }
+
+        function formatCompactUSD(value) {
+            if (!value) return '$0';
+            if (value >= 1e9) return '$' + (value / 1e9).toFixed(2) + ' Mrd';
+            if (value >= 1e6) return '$' + (value / 1e6).toFixed(2) + ' Mln';
+            return '$' + value.toLocaleString('en-US');
+        }
+
+        // CoinGecko API'den İlk 30 Koini Çek
+        async function fetchMarketData(isManual = false) {
+            const refreshIcon = document.getElementById('refresh-icon');
+            const warningBox = document.getElementById('api-warning');
+            const statusBadge = document.getElementById('api-status-badge');
+            
+            refreshIcon.classList.add('animate-spin');
+            
+            try {
+                const response = await fetch('https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=30&page=1&sparkline=false');
+                if (!response.ok) throw new Error('API Yanıt Vermedi: ' + response.status);
+                
+                const data = await response.json();
+                marketData = data;
+                warningBox.classList.add('hidden');
+                
+                statusBadge.className = 'hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-terminal-up/10 text-terminal-up border border-terminal-up/20';
+                statusBadge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-terminal-up animate-pulse"></span><span>Canlı Veri</span>';
+                
+                if (isManual) showToast('Piyasa verileri güncellendi.');
+            } catch (error) {
+                console.warn('CoinGecko API Hatası, Fallback verisi kullanılıyor:', error);
+                marketData = FALLBACK_COINS;
+                warningBox.classList.remove('hidden');
+                
+                statusBadge.className = 'hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-amber-500/10 text-amber-400 border border-amber-500/20';
+                statusBadge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span><span>Örnek Veri</span>';
+                
+                if (isManual) showToast('API hatası! Örnek veriler gösteriliyor.', 'error');
+            } finally {
+                refreshIcon.classList.remove('animate-spin');
+                const now = new Date();
+                document.getElementById('last-updated').textContent = `Son güncelleme: ${now.toLocaleTimeString('tr-TR')}`;
+                
+                populateCoinSelect(marketData);
+                renderMarketTable(marketData);
+            }
+        }
+
+        // Formdaki Coin Seçim Listesini Güncelle
+        function populateCoinSelect(coins) {
+            const select = document.getElementById('form-coin');
+            const currentVal = select.value;
+            select.innerHTML = coins.map(c => 
+                `<option value="${c.symbol.toUpperCase()}">${c.symbol.toUpperCase()} - ${c.name}</option>`
+            ).join('');
+            if (currentVal && [...select.options].some(o => o.value === currentVal)) {
+                select.value = currentVal;
+            }
+        }
+
+        // Piyasa Tablosunu Çiz
+        function renderMarketTable(coins) {
+            const tbody = document.getElementById('market-table-body');
+            if (coins.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-terminal-muted">Aramanızla eşleşen koin bulunamadı.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = coins.map(coin => {
+                const change = coin.price_change_percentage_24h || 0;
+                const isUp = change >= 0;
+                const changeColor = isUp ? 'text-terminal-up' : 'text-terminal-down';
+                const changeBg = isUp ? 'bg-terminal-up/10' : 'bg-terminal-down/10';
+                const sign = isUp ? '+' : '';
+                const symbol = coin.symbol.toUpperCase();
+
+                return `
+                    <tr class="hover:bg-terminal-hover transition-colors group">
+                        <td class="py-3.5 px-4 text-terminal-muted font-mono text-xs">${coin.market_cap_rank}</td>
+                        <td class="py-3.5 px-4">
+                            <div class="flex items-center gap-3">
+                                <img src="${coin.image}" alt="${coin.name}" class="w-7 h-7 rounded-full bg-terminal-bg" onerror="this.src='https://placehold.co/28x28/2b3139/eaecef?text=${symbol[0]}'">
+                                <div>
+                                    <div class="font-bold text-white leading-none">${symbol}</div>
+                                    <div class="text-xs text-terminal-muted mt-0.5">${coin.name}</div>
+                                </div>
+                            </div>
+                        </td>
+                        <td class="py-3.5 px-4 text-right font-mono font-semibold text-white">${formatUSD(coin.current_price)}</td>
+                        <td class="py-3.5 px-4 text-right">
+                            <span class="inline-flex items-center px-2 py-0.5 rounded font-mono text-xs font-semibold ${changeBg} ${changeColor}">
+                                ${sign}${change.toFixed(2)}%
+                            </span>
+                        </td>
+                        <td class="py-3.5 px-4 text-right font-mono text-xs text-gray-300 hidden md:table-cell">${formatCompactUSD(coin.total_volume)}</td>
+                        <td class="py-3.5 px-4 text-right font-mono text-xs text-gray-300 hidden lg:table-cell">${formatCompactUSD(coin.market_cap)}</td>
+                        <td class="py-3.5 px-4 text-right">
+                            <button onclick="quickTrade('${symbol}', ${coin.current_price})" 
+                                class="px-3 py-1.5 rounded-lg bg-terminal-accent/10 hover:bg-terminal-accent text-terminal-accent hover:text-black border border-terminal-accent/30 text-xs font-bold transition-all">
+                                İşlem Gir
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        // Canlı Piyasa Arama Filtresi
+        function filterMarketTable() {
+            const query = document.getElementById('market-search').value.toLowerCase().trim();
+            const filtered = marketData.filter(coin => 
+                coin.name.toLowerCase().includes(query) || 
+                coin.symbol.toLowerCase().includes(query)
+            );
+            renderMarketTable(filtered);
+        }
+
+        // Tablodan Hızlı "İşlem Gir" Butonu
+        function quickTrade(symbol, price) {
+            switchTab('journal');
+            document.getElementById('form-coin').value = symbol;
+            document.getElementById('form-entry').value = price;
+            document.getElementById('form-exit').value = '';
+            document.getElementById('form-exit').focus();
+            showToast(`${symbol} giriş fiyatı (${formatUSD(price)}) forma aktarıldı.`);
+        }
+
+        // Yeni İşlem Ekleme
+        function handleAddTrade(e) {
+            e.preventDefault();
+            
+            const coin = document.getElementById('form-coin').value;
+            const direction = document.querySelector('input[name="direction"]:checked').value;
+            const entry = parseFloat(document.getElementById('form-entry').value);
+            const exit = parseFloat(document.getElementById('form-exit').value);
+            const size = parseFloat(document.getElementById('form-size').value);
+            const date = document.getElementById('form-date').value;
+            const note = document.getElementById('form-note').value.trim();
+
+            if (entry <= 0 || exit <= 0 || size <= 0) {
+                showToast('Fiyat ve pozisyon büyüklüğü 0\'dan büyük olmalıdır.', 'error');
+                return;
+            }
+
+            // PnL Hesaplama
+            let pnlPercent = 0;
+            if (direction === 'LONG') {
+                pnlPercent = ((exit - entry) / entry) * 100;
+            } else {
+                pnlPercent = ((entry - exit) / entry) * 100;
+            }
+            const pnlUsd = size * (pnlPercent / 100);
+
+            const newTrade = {
+                id: Date.now().toString(),
+                coin,
+                direction,
+                entry,
+                exit,
+                size,
+                date,
+                note,
+                pnlPercent,
+                pnlUsd
+            };
+
+            trades.unshift(newTrade); // En yeniyi üste ekle
+            saveTrades();
+            renderJournal();
+            updateStats();
+            resetForm();
+            showToast(`${coin} ${direction} işlemi günlüğe kaydedildi.`);
+        }
+
+        // Formu Temizle
+        function resetForm() {
+            document.getElementById('form-entry').value = '';
+            document.getElementById('form-exit').value = '';
+            document.getElementById('form-size').value = '';
+            document.getElementById('form-note').value = '';
+            document.getElementById('form-date').valueAsDate = new Date();
+        }
+
+        // İşlem Sil
+        function deleteTrade(id) {
+            trades = trades.filter(t => t.id !== id);
+            saveTrades();
+            renderJournal();
+            updateStats();
+            showToast('İşlem kaydı silindi.');
+        }
+
+        // Tüm İşlemleri Temizle
+        function clearAllTrades() {
+            trades = [];
+            saveTrades();
+            renderJournal();
+            updateStats();
+            showToast('Tüm işlem geçmişi temizlendi.');
+        }
+
+        // LocalStorage Kaydet
+        function saveTrades() {
+            localStorage.setItem('protradetr_trades', JSON.stringify(trades));
+        }
+
+        // İşlem Günlüğü Tablosunu Çiz
+        function renderJournal() {
+            const tbody = document.getElementById('journal-table-body');
+            const badge = document.getElementById('journal-badge');
+            const btnClearAll = document.getElementById('btn-clear-all');
+            
+            badge.textContent = trades.length;
+            
+            if (trades.length === 0) {
+                btnClearAll.classList.add('hidden');
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="8" class="py-12 text-center text-terminal-muted">
+                            <i data-lucide="clipboard-list" class="w-8 h-8 mx-auto mb-2 opacity-40"></i>
+                            <p class="text-sm">Henüz kayıtlı bir işleminiz yok.</p>
+                            <p class="text-xs mt-1">Yukarıdaki formdan veya Canlı Piyasa sekmesindeki "İşlem Gir" butonundan ekleyebilirsiniz.</p>
+                        </td>
+                    </tr>
+                `;
+                lucide.createIcons();
+                return;
+            }
+
+            btnClearAll.classList.remove('hidden');
+
+            tbody.innerHTML = trades.map(trade => {
+                const isProfit = trade.pnlUsd >= 0;
+                const pnlColor = isProfit ? 'text-terminal-up' : 'text-terminal-down';
+                const pnlSign = isProfit ? '+' : '';
+                const dirBadge = trade.direction === 'LONG' 
+                    ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-terminal-up/15 text-terminal-up border border-terminal-up/30">LONG</span>`
+                    : `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-terminal-down/15 text-terminal-down border border-terminal-down/30">SHORT</span>`;
+
+                return `
+                    <tr class="hover:bg-terminal-hover transition-colors">
+                        <td class="py-3 px-4 text-xs text-terminal-muted font-mono whitespace-nowrap">${trade.date}</td>
+                        <td class="py-3 px-4 whitespace-nowrap">
+                            <div class="flex items-center gap-2">
+                                <span class="font-bold text-white">${trade.coin}</span>
+                                ${dirBadge}
+                            </div>
+                        </td>
+                        <td class="py-3 px-4 text-right font-mono text-xs whitespace-nowrap">
+                            <span class="text-gray-400">${formatUSD(trade.entry)}</span>
+                            <span class="text-terminal-muted mx-1">→</span>
+                            <span class="text-white">${formatUSD(trade.exit)}</span>
+                        </td>
+                        <td class="py-3 px-4 text-right font-mono text-xs text-gray-300">${formatUSD(trade.size)}</td>
+                        <td class="py-3 px-4 text-right font-mono font-bold text-xs ${pnlColor} whitespace-nowrap">
+                            ${pnlSign}${formatUSD(trade.pnlUsd)}
+                        </td>
+                        <td class="py-3 px-4 text-right font-mono font-bold text-xs ${pnlColor} whitespace-nowrap">
+                            ${pnlSign}${trade.pnlPercent.toFixed(2)}%
+                        </td>
+                        <td class="py-3 px-4 text-xs text-gray-400 hidden md:table-cell max-w-[200px] truncate" title="${trade.note}">
+                            ${trade.note || '<span class="text-terminal-muted/50">-</span>'}
+                        </td>
+                        <td class="py-3 px-4 text-center">
+                            <button onclick="deleteTrade('${trade.id}')" class="p-1.5 rounded-lg text-terminal-muted hover:text-terminal-down hover:bg-terminal-down/10 transition-colors" title="Sil">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+            
+            lucide.createIcons();
+        }
+
+        // Üst Özet Kartlarını Güncelle
+        function updateStats() {
+            const totalTrades = trades.length;
+            const winTrades = trades.filter(t => t.pnlUsd > 0).length;
+            const lossTrades = trades.filter(t => t.pnlUsd <= 0).length;
+            const winRate = totalTrades > 0 ? (winTrades / totalTrades) * 100 : 0;
+            const totalPnl = trades.reduce((sum, t) => sum + t.pnlUsd, 0);
+
+            document.getElementById('stat-total-trades').textContent = totalTrades;
+            document.getElementById('stat-win-loss-count').textContent = `${winTrades} Kâr / ${lossTrades} Zarar`;
+            
+            document.getElementById('stat-win-rate').textContent = `${winRate.toFixed(1)}%`;
+            document.getElementById('win-rate-bar').style.width = `${winRate}%`;
+
+            const pnlEl = document.getElementById('stat-total-pnl');
+            const pnlIconBg = document.getElementById('stat-pnl-icon-bg');
+            
+            if (totalPnl > 0) {
+                pnlEl.textContent = `+${formatUSD(totalPnl)}`;
+                pnlEl.className = 'text-2xl sm:text-3xl font-bold font-mono text-terminal-up';
+                pnlIconBg.className = 'w-12 h-12 rounded-xl bg-terminal-up/10 text-terminal-up flex items-center justify-center border border-terminal-up/20';
+            } else if (totalPnl < 0) {
+                pnlEl.textContent = formatUSD(totalPnl);
+                pnlEl.className = 'text-2xl sm:text-3xl font-bold font-mono text-terminal-down';
+                pnlIconBg.className = 'w-12 h-12 rounded-xl bg-terminal-down/10 text-terminal-down flex items-center justify-center border border-terminal-down/20';
+            } else {
+                pnlEl.textContent = '$0.00';
+                pnlEl.className = 'text-2xl sm:text-3xl font-bold font-mono text-white';
+                pnlIconBg.className = 'w-12 h-12 rounded-xl bg-terminal-border text-terminal-muted flex items-center justify-center border border-gray-700';
+            }
+        }
+    </script>
+</body>
+</html>
